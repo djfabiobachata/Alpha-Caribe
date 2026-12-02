@@ -169,7 +169,9 @@ jobs:
   # ---------------------------------------------------------------------------
   release:
     name: GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    # A release is published automatically for every new VERSION in CMakeLists.txt pushed to main
+    # (or for a pushed v* tag). Existing releases are never overwritten.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: [ linux-tests, macos, windows ]
     runs-on: ubuntu-latest
     steps:
@@ -181,7 +183,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${GITHUB_REF#refs/tags/}"
+          V=$(grep -Eo 'VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | head -1 | cut -d' ' -f2)
+          TAG="v$V"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists - bump VERSION in CMakeLists.txt to publish a new one."
+            exit 0
+          fi
           ls -R artifacts
           gh release create "$TAG" artifacts/macos/* artifacts/windows/* \
-            --title "Alpha Caribe $TAG" --notes-file packaging/RELEASE_NOTES.md
+            --target "$GITHUB_SHA" --title "Alpha Caribe $TAG" --notes-file packaging/RELEASE_NOTES.md

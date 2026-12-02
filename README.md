@@ -89,7 +89,7 @@ xvfb-run -a build/AlphaCaribeTests_artefacts/Release/AlphaCaribeTests
 
 ### Releases
 
-GitHub Actions builds every push on macOS, Windows and Linux, and validates the plugins with [pluginval](https://github.com/Tracktion/pluginval) and `auval`. Pushing a version tag (for example `git tag v1.0.1 && git push origin v1.0.1`) publishes a GitHub Release with the installers. Bump `VERSION` in `CMakeLists.txt` before tagging.
+GitHub Actions builds every push on macOS, Windows and Linux, and validates the plugins with [pluginval](https://github.com/Tracktion/pluginval) and `auval`. Releases are automatic: bump `VERSION` in `CMakeLists.txt` (e.g. `1.0.1`) and push to `main`. Once every platform builds and validates, a `v1.0.1` GitHub Release with the installers is published. Pushing a `v*` tag works too.
 
 ## Project layout
 
