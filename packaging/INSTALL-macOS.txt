@@ -1,0 +1,19 @@
+ALPHA CARIBE - macOS installation
+=================================
+
+Easiest: use the .pkg installer from the release page.
+  Right-click the .pkg > Open (the plugin is not notarized, so macOS asks once).
+  It installs:
+    /Library/Audio/Plug-Ins/VST3/Alpha Caribe.vst3
+    /Library/Audio/Plug-Ins/Components/Alpha Caribe.component   (AU)
+
+Manual install from this zip:
+  1. Copy "Alpha Caribe.vst3"       to  /Library/Audio/Plug-Ins/VST3/
+     Copy "Alpha Caribe.component"  to  /Library/Audio/Plug-Ins/Components/
+  2. Remove the download quarantine (Terminal):
+       sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/Alpha Caribe.vst3"
+       sudo xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/Components/Alpha Caribe.component"
+  3. Restart your DAW and rescan plugins.
+
+Hosts: FL Studio, Logic Pro, Ableton Live, Cubase, Studio One, Reaper, Final Cut Pro (AU),
+DaVinci Resolve / Fairlight (VST3 or AU), Premiere Pro (VST3 or AU).

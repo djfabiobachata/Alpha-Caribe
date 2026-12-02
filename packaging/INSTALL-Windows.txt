@@ -1,0 +1,16 @@
+ALPHA CARIBE - Windows installation
+===================================
+
+Easiest: run Alpha-Caribe-...-Windows-Setup.exe from the release page.
+  (Not code-signed: if SmartScreen appears, click "More info" > "Run anyway".)
+
+Manual install from this zip:
+  Copy the whole "Alpha Caribe.vst3" folder to
+     C:\Program Files\Common Files\VST3\
+  then restart your DAW and rescan plugins.
+
+FL Studio: Options > Manage plugins > Find more plugins, then add Alpha Caribe to an
+insert slot from the plugin database (Effects).
+
+Hosts: FL Studio, Ableton Live, Cubase, Studio One, Reaper, DaVinci Resolve / Fairlight,
+Premiere Pro, Vegas Pro and any other VST3 host.

@@ -1,0 +1,187 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PRODUCT: "Alpha Caribe"
+  SLUG: "Alpha-Caribe"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  linux-tests:
+    name: Tests (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev \
+            libxcomposite-dev libfreetype-dev libfontconfig1-dev xvfb ninja-build
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DALPHA_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build --target AlphaCaribe_VST3 AlphaCaribeTests AlphaCaribeHostTest
+
+      - name: DSP, state and GUI performance tests
+        run: |
+          mkdir -p screenshots
+          xvfb-run -a build/AlphaCaribeTests_artefacts/Release/AlphaCaribeTests screenshots
+
+      - name: Load the VST3 like a host
+        run: xvfb-run -a build/AlphaCaribeHostTest_artefacts/Release/AlphaCaribeHostTest "build/AlphaCaribe_artefacts/Release/VST3/${PRODUCT}.vst3"
+
+      - name: pluginval
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+          unzip -q pluginval.zip
+          xvfb-run -a ./pluginval --strictness-level 5 --validate-in-process --skip-gui-tests \
+            --validate "build/AlphaCaribe_artefacts/Release/VST3/${PRODUCT}.vst3"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+
+  # ---------------------------------------------------------------------------
+  macos:
+    name: macOS (Universal VST3 + AU)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: ver
+        run: echo "version=$(grep -Eo 'VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | head -1 | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build
+        run: cmake --build build --config Release --target AlphaCaribe_VST3 AlphaCaribe_AU -j4
+
+      - name: Ad-hoc sign
+        run: |
+          ART="build/AlphaCaribe_artefacts/Release"
+          codesign --force --deep --sign - "$ART/VST3/${PRODUCT}.vst3"
+          codesign --force --deep --sign - "$ART/AU/${PRODUCT}.component"
+          lipo -info "$ART/VST3/${PRODUCT}.vst3/Contents/MacOS/${PRODUCT}"
+
+      - name: pluginval (VST3)
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --skip-gui-tests \
+            --validate "build/AlphaCaribe_artefacts/Release/VST3/${PRODUCT}.vst3"
+
+      - name: auval (AU)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/AlphaCaribe_artefacts/Release/AU/${PRODUCT}.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 2
+          auval -a | grep -i "Alph" || true
+          auval -strict -v aufx AcRb Alph
+
+      - name: Package (.pkg installer + .zip)
+        run: |
+          V=${{ steps.ver.outputs.version }}
+          ART="build/AlphaCaribe_artefacts/Release"
+          mkdir -p dist root/Library/Audio/Plug-Ins/VST3 root/Library/Audio/Plug-Ins/Components
+          cp -R "$ART/VST3/${PRODUCT}.vst3" root/Library/Audio/Plug-Ins/VST3/
+          cp -R "$ART/AU/${PRODUCT}.component" root/Library/Audio/Plug-Ins/Components/
+          pkgbuild --analyze --root root components.plist
+          for i in 0 1; do /usr/libexec/PlistBuddy -c "Set :$i:BundleIsRelocatable false" components.plist || true; done
+          pkgbuild --root root --component-plist components.plist --identifier com.alpha.alphacaribe.pkg \
+                   --version "$V" --install-location / "dist/${SLUG}-v${V}-macOS.pkg"
+
+          mkdir -p zip
+          cp -R "$ART/VST3/${PRODUCT}.vst3" "$ART/AU/${PRODUCT}.component" zip/
+          cp packaging/INSTALL-macOS.txt zip/
+          (cd zip && ditto -c -k --sequesterRsrc --keepParent . "../dist/${SLUG}-v${V}-macOS.zip")
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+
+  # ---------------------------------------------------------------------------
+  windows:
+    name: Windows (VST3 x64)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: ver
+        shell: bash
+        run: echo "version=$(grep -Eo 'VERSION [0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | head -1 | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Configure
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --target AlphaCaribe_VST3 -- /m
+
+      - name: pluginval
+        shell: bash
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
+          unzip -q pluginval.zip
+          ./pluginval.exe --strictness-level 5 --validate-in-process --skip-gui-tests \
+            --validate "build/AlphaCaribe_artefacts/Release/VST3/${PRODUCT}.vst3"
+
+      - name: Package (.zip)
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path dist, zip | Out-Null
+          Copy-Item -Recurse "build/AlphaCaribe_artefacts/Release/VST3/Alpha Caribe.vst3" zip/
+          Copy-Item packaging/INSTALL-Windows.txt zip/
+          Compress-Archive -Path zip/* -DestinationPath "dist/Alpha-Caribe-v$v-Windows.zip"
+
+      - name: Package (installer)
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DAppVersion=$v" "/DSourceDir=$PWD\build\AlphaCaribe_artefacts\Release\VST3" "/O$PWD\dist" packaging\windows-installer.iss
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  # ---------------------------------------------------------------------------
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ linux-tests, macos, windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          ls -R artifacts
+          gh release create "$TAG" artifacts/macos/* artifacts/windows/* \
+            --title "Alpha Caribe $TAG" --notes-file packaging/RELEASE_NOTES.md
