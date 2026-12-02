@@ -57,7 +57,7 @@ jobs:
   # ---------------------------------------------------------------------------
   macos:
     name: macOS (Universal VST3 + AU)
-    runs-on: macos-latest
+    runs-on: macos-15-intel   # arm64 hosted runners are capacity-limited; universal binary is cross-compiled
     steps:
       - uses: actions/checkout@v4
 
