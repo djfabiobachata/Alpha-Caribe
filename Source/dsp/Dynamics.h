@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <limits>
 #include <algorithm>
 
 // Feed-forward, stereo-linked peak compressor with a 6 dB soft knee.
