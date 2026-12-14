@@ -139,7 +139,7 @@ jobs:
         shell: bash
         run: |
           curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
-          unzip -q pluginval.zip
+          7z x -y pluginval.zip > /dev/null   # unzip is no longer on the Windows runner image
           ./pluginval.exe --strictness-level 5 --validate-in-process --skip-gui-tests \
             --validate "build/AlphaCaribe_artefacts/Release/VST3/${PRODUCT}.vst3"
 
