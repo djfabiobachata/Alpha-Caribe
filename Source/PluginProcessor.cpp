@@ -217,7 +217,7 @@ void AlphaCaribeProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
 
     // Self-healing: a non-finite value got into a filter / envelope state. Without this the
     // state feeds itself forever and the plug-in stays silent until it is re-inserted.
-    if (dspFault || ! alpha_safety::isClean (ptrs, numCh, n))
+    if (dspFault || ! compressor.isHealthy() || ! alpha_safety::isClean (ptrs, numCh, n))
     {
         for (int c = 0; c < numCh; ++c)
             buffer.clear (c, 0, n);

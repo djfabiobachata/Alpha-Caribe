@@ -10,6 +10,11 @@ class Compressor
 public:
     void prepare (double sampleRate) { fs = sampleRate; env = 0; }
     void reset() { env = 0; }
+    /** False when a NaN / Inf got into the envelope (the caller resets the DSP). */
+    bool isHealthy() const noexcept { return std::isfinite (env); }
+   #if ALPHA_TEST_BUILD
+    void debugPoison() noexcept { env = std::numeric_limits<float>::quiet_NaN(); }
+   #endif
 
     void setParams (float thresholdDb, float ratioIn, float attackMs, float releaseMs)
     {

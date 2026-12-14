@@ -64,6 +64,7 @@ public:
         const float nan = std::numeric_limits<float>::quiet_NaN();
         for (auto& ch : eqFilters) for (auto& f : ch) { f.s1 = nan; f.s2 = nan; }
         dcY = { nan, nan };
+        compressor.debugPoison();
     }
    #endif
 
