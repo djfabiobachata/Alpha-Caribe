@@ -57,10 +57,22 @@ public:
 
     float uiScale = 1.0f; // persisted editor size
 
+   #if ALPHA_TEST_BUILD
+    /** Tests only: puts a NaN straight into the DSP state, as a numerical accident would. */
+    void debugPoisonDspState() noexcept
+    {
+        const float nan = std::numeric_limits<float>::quiet_NaN();
+        for (auto& ch : eqFilters) for (auto& f : ch) { f.s1 = nan; f.s2 = nan; }
+        dcY = { nan, nan };
+    }
+   #endif
+
 private:
     void timerCallback() override;
     void processChunk (float* const* channels, int numChannels, int numSamples);
     void updateEqTargets();
+    /** Clears every filter / envelope / oversampler state (real-time safe). */
+    void resetDspState() noexcept;
 
     // Raw parameter pointers (lock-free reads)
     std::atomic<float>* inGainParam = nullptr;  std::atomic<float>* outGainParam = nullptr;
@@ -90,6 +102,7 @@ private:
     std::array<float, 2> dcX {}, dcY {};
     float dcCoeff = 0.9995f;
     int satTypeCurrent = 0;
+    bool dspFault = false;   // set when a non-finite value was produced in this block
 
     // Dry path for latency-compensated bypass
     juce::AudioBuffer<float> dryDelay;

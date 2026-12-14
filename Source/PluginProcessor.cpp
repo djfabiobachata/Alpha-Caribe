@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "AlphaSafety.h"
 #include "gui/PluginEditor.h"
 
 using namespace juce;
@@ -202,12 +203,40 @@ void AlphaCaribeProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
     updateEqTargets();
 
     float* ptrs[2] = { buffer.getWritePointer (0), numCh > 1 ? buffer.getWritePointer (1) : nullptr };
+
+    // Hosts and other plug-ins can send NaN / Inf / absurd values: never let them in.
+    alpha_safety::sanitizeInput (ptrs, numCh, n);
+
+    dspFault = false;
     for (int pos = 0; pos < n; pos += maxChunk)
     {
         const int len = jmin (maxChunk, n - pos);
         float* chunk[2] = { ptrs[0] + pos, ptrs[1] != nullptr ? ptrs[1] + pos : nullptr };
         processChunk (chunk, numCh, len);
     }
+
+    // Self-healing: a non-finite value got into a filter / envelope state. Without this the
+    // state feeds itself forever and the plug-in stays silent until it is re-inserted.
+    if (dspFault || ! alpha_safety::isClean (ptrs, numCh, n))
+    {
+        for (int c = 0; c < numCh; ++c)
+            buffer.clear (c, 0, n);
+        resetDspState();
+    }
+}
+
+void AlphaCaribeProcessor::resetDspState() noexcept
+{
+    compressor.reset();
+    for (auto& ch : eqFilters)
+        for (auto& f : ch)
+            f.reset();
+    dcX = {};
+    dcY = {};
+    if (oversampling != nullptr)
+        oversampling->reset();
+    dryDelay.clear();
+    eqNeedsDesign = true;
 }
 
 void AlphaCaribeProcessor::processChunk (float* const* ch, int numCh, int n)
@@ -385,7 +414,7 @@ void AlphaCaribeProcessor::processChunk (float* const* ch, int numCh, int n)
             const float wet = ch[c][i] * g;
             const float dry = dryScratch.getReadPointer (c)[i];
             float y = wet + b * (dry - wet);
-            if (! std::isfinite (y)) y = 0.0f;
+            if (! std::isfinite (y)) { y = 0.0f; dspFault = true; }
             ch[c][i] = y;
             outPk = jmax (outPk, std::abs (y));
         }

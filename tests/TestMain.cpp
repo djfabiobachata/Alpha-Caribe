@@ -1,5 +1,6 @@
 // Offline test harness: DSP sanity, CPU cost, state handling and GUI paint timing.
 #include "PluginProcessor.h"
+#include "AlphaSafetyTest.h"
 #include "gui/PluginEditor.h"
 #include <chrono>
 #include <iostream>
@@ -227,6 +228,28 @@ int main (int argc, char** argv)
         PNGImageFormat().writeImageToStream (big, os);
         std::cout << "  scaled full paint (warm): " << timePaint (ed->getLocalBounds(), 5) << " ms\n";
         ed = nullptr;
+    }
+
+    std::cout << "== Recovery from NaN / Inf (the plug-in must not stay silent) ==\n";
+    {
+        for (int block : { 64, 512 })
+        {
+            AlphaCaribeProcessor ref, p;
+            const auto clean = alpha_safety_test::runCleanReference (ref, 48000, block, 2);
+            const auto r = alpha_safety_test::runPoisonTest (p, 48000, block, 2);
+            CHECK (r.finite, "output stays finite after a NaN/Inf input block (block " + String (block) + ")");
+            CHECK (alpha_safety_test::backToNormal (r, clean), "level is back to normal after a NaN/Inf input block (block "
+                   + String (block) + ", after " + String (r.peakAfter, 3) + ", clean run " + String (clean.peakAfter, 3) + ")");
+        }
+        {
+            // NaN born inside the DSP (filter state), not coming from the host
+            AlphaCaribeProcessor ref, p;
+            const auto clean = alpha_safety_test::runCleanReference (ref, 48000, 256, 2);
+            const auto r = alpha_safety_test::runPoisonTest (p, 48000, 256, 2, nullptr, [&p] { p.debugPoisonDspState(); });
+            CHECK (r.finite, "output stays finite with a NaN inside the filter state");
+            CHECK (alpha_safety_test::backToNormal (r, clean), "level is back to normal after a NaN inside the filter state (after "
+                   + String (r.peakAfter, 3) + ", clean run " + String (clean.peakAfter, 3) + ")");
+        }
     }
 
     std::cout << (failures == 0 ? "ALL TESTS PASSED\n" : "SOME TESTS FAILED\n");
